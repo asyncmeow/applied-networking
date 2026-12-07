@@ -137,7 +137,7 @@ When AE2 wants one of these patterns made, the bridge does not push the inputs a
 local event, bridgeName, jobId, job = os.pullEvent("me_craft_request")
 ```
 
-A job is `{ id, inputs, outputs, pattern, requestedAt }`: `inputs` are the stacks the job still holds, `outputs` what the pattern makes, `pattern` the pattern's description, and `requestedAt` the game time it arrived.
+Each computer gets the event once, even if it sees the bridge under more than one name. A job is `{ id, inputs, outputs, pattern, requestedAt }`: `inputs` are the stacks the job still holds, `outputs` what the pattern makes, `pattern` the pattern's description, and `requestedAt` the game time it arrived.
 
 To serve a job:
 
