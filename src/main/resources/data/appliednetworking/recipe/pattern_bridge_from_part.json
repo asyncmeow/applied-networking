@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [{ "item": "appliednetworking:cable_pattern_bridge" }],
+  "result": { "id": "appliednetworking:pattern_bridge", "count": 1 }
+}
