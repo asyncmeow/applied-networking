@@ -3,7 +3,7 @@
 A NeoForge mod (`sh.rrr.appliednetworking`, mod id `appliednetworking`) that connects Applied Energistics 2 and CC: Tweaked:
 
 - The **Wired Network P2P Tunnel** carries CC: Tweaked wired networks through ME P2P channels, so computers, wired modems, and peripherals on the two ends join one CC network.
-- The **ME Pattern Bridge** is a peripheral that lets computers encode patterns and manage the patterns in the pattern providers on an ME network.
+- The **ME Pattern Bridge** is a peripheral that lets computers encode patterns, manage the patterns in the pattern providers on an ME network, and act as a pattern provider themselves.
 
 | | Version |
 |---|---|
@@ -114,7 +114,7 @@ for _, provider in ipairs(bridge.getPatternProviders()) do
 end
 ```
 
-Each provider is `{ id, name, dimension, x, y, z, side, slots, patterns, priority, active, visibleInTerminal }`. `id` is `"<dimension>/<x>,<y>,<z>"` for blocks and `"<dimension>/<x>,<y>,<z>/<side>"` for parts, for example `"minecraft:overworld/10,64,-3/north"`. `name` is the name the Pattern Access Terminal shows (the custom name, or the machine the provider faces). `side` is only set for parts. `active` is whether the provider has power and a channel.
+Each provider is `{ id, name, dimension, x, y, z, side, slots, patterns, priority, active, visibleInTerminal, bridge }`. `id` is `"<dimension>/<x>,<y>,<z>"` for blocks and `"<dimension>/<x>,<y>,<z>/<side>"` for parts, for example `"minecraft:overworld/10,64,-3/north"`. `name` is the name the Pattern Access Terminal shows (the custom name, or the machine the provider faces). `side` is only set for parts. `active` is whether the provider has power and a channel. `bridge` is true for pattern bridges.
 
 | Method | Does |
 |---|---|
@@ -124,6 +124,55 @@ Each provider is `{ id, name, dimension, x, y, z, side, slots, patterns, priorit
 | `movePattern(fromId, fromSlot, toId [, toSlot])` | Moves a pattern between providers, or between slots of one provider. Returns the new slot. |
 
 Like the encode methods, these raise an error and change nothing if the move is impossible (empty or occupied slot, full provider, not an encoded pattern, ...).
+
+The bridge itself is in this list too (with `bridge = true`): see below.
+
+### The bridge as a pattern provider
+
+The bridge holds up to 36 patterns of its own, like a pattern provider. They show up in the Pattern Access Terminal, and you manage them with the methods above, using the bridge's own id from `bridge.getProviderId()`. Any kind of pattern works, crafting patterns included (turtles can craft).
+
+When AE2 wants one of these patterns made, the bridge does not push the inputs anywhere. It keeps them in a **job** and queues an event on every computer it is attached to:
+
+```lua
+local event, bridgeName, jobId, job = os.pullEvent("me_craft_request")
+```
+
+A job is `{ id, inputs, outputs, pattern, requestedAt }`: `inputs` are the stacks the job still holds, `outputs` what the pattern makes, `pattern` the pattern's description, and `requestedAt` the game time it arrived.
+
+To serve a job:
+
+1. `bridge.exportInputs(jobId, target)` moves the job's inputs into `target`: items into its inventory, fluids into its tank. It returns the stacks moved; anything that did not fit stays in the job, so call it again later.
+2. Make the outputs, with turtles or machines or anything else.
+3. Put the outputs into the ME network. Any route works (an interface, an import bus, ...), because AE2 hands inserted items to the crafting CPU waiting for them first. `bridge.importToNetwork(source [, slot])` does it from a peripheral: it moves the items (from every slot, or just `slot`) and fluids out of `source` into the network and returns the stacks moved.
+4. `bridge.finishJob(jobId)` forgets the job. The job must not hold any inputs any more.
+
+`bridge.cancelJob(jobId)` instead returns the job's remaining inputs to the network and forgets the job. AE2's crafting CPU still waits for the outputs, so cancel the craft in AE2 as well.
+
+Other methods:
+
+| Method | Does |
+|---|---|
+| `getJobs()` | The open jobs, oldest first |
+| `getJob(id)` | One job, or `nil` |
+| `getMaxJobs()`, `setMaxJobs(n)` | How many open jobs the bridge takes before it tells AE2 it is busy (default 16). `1` works like a pattern provider's blocking mode. |
+| `getPriority()`, `setPriority(n)` | The priority AE2 uses to choose between providers of the same pattern |
+
+While no computer is attached, the bridge tells AE2 it is busy, so no jobs arrive. Jobs, patterns and settings are saved with the bridge. When the bridge is broken, its patterns and the items held by open jobs drop; fluids held by open jobs are lost.
+
+Events can be missed. As with every CC event, if one arrives while the program is inside a peripheral call, CC drops it. So wake on the event or a timer, and look at `getJobs()` each time:
+
+```lua
+local bridge = peripheral.find("me_pattern_bridge")
+while true do
+  for _, job in ipairs(bridge.getJobs()) do
+    -- serve the job: exportInputs, craft, importToNetwork, finishJob
+  end
+  local timer = os.startTimer(5)
+  repeat
+    local event, arg = os.pullEvent()
+  until event == "me_craft_request" or (event == "timer" and arg == timer)
+end
+```
 
 ## Building
 
@@ -149,7 +198,7 @@ The P2P tunnel test builds two tunnels joined by a creative energy cell and puts
 - It becomes visible once they share a frequency.
 - It goes away again when the tunnels lose power.
 
-The pattern bridge tests place a real CC computer next to the bridge and run a Lua script on it (`src/gametest/resources/data/appliednetworking/lua/`), which reports back through a file in the computer's folder. `encoding.lua` covers every encode method, `decodePattern`, and the error cases. `providers.lua` lists, inserts, moves, and extracts patterns with a provider block and a provider part; the Java side then checks that AE2's crafting service sees the result. Other tests check which sides the bridge is a peripheral on, and that the recipes and loot table load.
+The pattern bridge tests place a real CC computer next to the bridge and run a Lua script on it (`src/gametest/resources/data/appliednetworking/lua/`), which reports back through a file in the computer's folder. `encoding.lua` covers every encode method, `decodePattern`, and the error cases. `providers.lua` lists, inserts, moves, and extracts patterns with a provider block and a provider part; the Java side then checks that AE2's crafting service sees the result. `virtual.lua` makes the bridge a pattern provider, and the Java side asks AE2 for a craft through it: the script serves three jobs (exporting inputs, returning outputs, finishing) and cancels a fourth, and the Java side then checks the network's contents. Java-only tests cover fluids, the job limit, the busy state without a computer, the event, saving and loading, and drops. Other tests check which sides the bridge is a peripheral on, and that the recipes and loot table load.
 
 ## Releasing
 

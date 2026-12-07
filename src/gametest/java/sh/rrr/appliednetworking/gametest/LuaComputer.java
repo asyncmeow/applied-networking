@@ -26,11 +26,13 @@ import java.nio.file.Path;
  * tick takes at least 5 ms.
  */
 final class LuaComputer {
+    private final Path folder;
     private final Path resultFile;
     private @Nullable String result;
 
-    private LuaComputer(Path resultFile) {
-        this.resultFile = resultFile;
+    private LuaComputer(Path folder) {
+        this.folder = folder;
+        this.resultFile = folder.resolve("result.txt");
     }
 
     /** Place an advanced computer at {@code relativePos}, give it the script as its startup file, and turn it on. */
@@ -57,7 +59,18 @@ final class LuaComputer {
         tag.putInt("ComputerId", id);
         tag.putBoolean("On", true);
         be.loadCustomOnly(tag, helper.getLevel().registryAccess());
-        return new LuaComputer(folder.resolve("result.txt"));
+        return new LuaComputer(folder);
+    }
+
+    /** Throws until the script has created the given file (or finished); use with {@code thenWaitUntil}. */
+    void assertSignalled(String file) {
+        if (Files.exists(folder.resolve(file))) return;
+        if (Files.exists(resultFile)) {
+            assertPassed();
+            throw new GameTestAssertException("Lua test finished without creating " + file);
+        }
+        throttle();
+        throw new GameTestAssertException("Waiting for the Lua test to create " + file);
     }
 
     /** Throws while the script is still running; use with {@code thenWaitUntil}. */
@@ -74,14 +87,20 @@ final class LuaComputer {
         } catch (IOException ignored) {
             // Still being written.
         }
-        // The game test server ticks as fast as it can, but the computer runs in real time on its own threads. Slow
-        // the server down while we wait, so tick-based timeouts mean something.
+        throttle();
+        throw new GameTestAssertException("Lua test still running");
+    }
+
+    /**
+     * The game test server ticks as fast as it can, but the computer runs in real time on its own threads. Slow the
+     * server down while we wait, so tick-based timeouts mean something.
+     */
+    static void throttle() {
         try {
             Thread.sleep(5);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        throw new GameTestAssertException("Lua test still running");
     }
 
     /**
