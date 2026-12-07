@@ -11,6 +11,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.wrapper.InvWrapper;
 import org.jetbrains.annotations.Nullable;
@@ -29,6 +30,33 @@ public final class Inventories {
         IItemHandler handler = getItemHandler(peripheral);
         if (handler == null) throw new LuaException("'" + name + "' is not an inventory");
         return handler;
+    }
+
+    /** An inventory and/or tank, by peripheral name. At least one of the two is set. */
+    public record Storage(@Nullable IItemHandler items, @Nullable IFluidHandler fluids) {
+    }
+
+    public static Storage getStorage(IComputerAccess computer, String name) throws LuaException {
+        IPeripheral peripheral = computer.getAvailablePeripheral(name);
+        if (peripheral == null) throw new LuaException("Inventory '" + name + "' does not exist");
+        var storage = new Storage(getItemHandler(peripheral), getFluidHandler(peripheral));
+        if (storage.items() == null && storage.fluids() == null) throw new LuaException("'" + name + "' is not an inventory or tank");
+        return storage;
+    }
+
+    @Nullable
+    static IFluidHandler getFluidHandler(IPeripheral peripheral) {
+        Object target = peripheral.getTarget();
+        if (target instanceof BlockEntity be && be.getLevel() != null && !be.isRemoved()) {
+            var level = be.getLevel();
+            var handler = level.getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), be.getBlockState(), be, null);
+            if (handler != null) return handler;
+            for (var side : Direction.values()) {
+                handler = level.getCapability(Capabilities.FluidHandler.BLOCK, be.getBlockPos(), be.getBlockState(), be, side);
+                if (handler != null) return handler;
+            }
+        }
+        return target instanceof IFluidHandler handler ? handler : null;
     }
 
     @Nullable

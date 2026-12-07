@@ -231,4 +231,81 @@ public class PatternBridgePeripheral implements IPeripheral {
         }
         throw new LuaException("Pattern provider '" + providerId + "' is full");
     }
+
+    // ---- Virtual pattern provider ----
+
+    /** This bridge's own id, for {@code insertPattern} and friends: it holds patterns like a pattern provider. */
+    @LuaFunction(mainThread = true)
+    public final String getProviderId() throws LuaException {
+        var grid = logic.getActiveGrid();
+        for (var provider : PatternProviders.list(grid)) {
+            if (provider.container() == logic.getHost()) return provider.id();
+        }
+        throw new LuaException("Pattern bridge is not on the network yet");
+    }
+
+    @LuaFunction(mainThread = true)
+    public final int getPriority() {
+        return logic.getVirtualProvider().getPriority();
+    }
+
+    @LuaFunction(mainThread = true)
+    public final void setPriority(int priority) {
+        logic.getVirtualProvider().setPriority(priority);
+    }
+
+    /** How many unfinished jobs the bridge takes before it tells AE2 it is busy. */
+    @LuaFunction(mainThread = true)
+    public final int getMaxJobs() {
+        return logic.getVirtualProvider().getMaxJobs();
+    }
+
+    @LuaFunction(mainThread = true)
+    public final void setMaxJobs(int maxJobs) throws LuaException {
+        logic.getVirtualProvider().setMaxJobs(maxJobs);
+    }
+
+    @LuaFunction(mainThread = true)
+    public final List<Map<String, Object>> getJobs() {
+        return logic.getVirtualProvider().describeJobs();
+    }
+
+    @LuaFunction(mainThread = true)
+    public final @Nullable Map<String, Object> getJob(long id) {
+        return logic.getVirtualProvider().describeJob(id);
+    }
+
+    /** Move a job's inputs into an inventory (items) and/or tank (fluids). Returns the stacks moved. */
+    @LuaFunction(mainThread = true)
+    public final List<Map<String, Object>> exportInputs(IComputerAccess computer, long id, String target) throws LuaException {
+        var storage = Inventories.getStorage(computer, target);
+        return logic.getVirtualProvider().exportInputs(id, storage.items(), storage.fluids());
+    }
+
+    /** Mark a job done. Its inputs must all have been exported. */
+    @LuaFunction(mainThread = true)
+    public final void finishJob(long id) throws LuaException {
+        logic.getVirtualProvider().finishJob(id);
+    }
+
+    /** Return a job's remaining inputs to the ME network and forget the job. */
+    @LuaFunction(mainThread = true)
+    public final void cancelJob(long id) throws LuaException {
+        logic.getVirtualProvider().cancelJob(id);
+    }
+
+    /**
+     * Move items (from every slot, or just {@code slot}) and fluids from an inventory or tank into the ME network.
+     * Crafting results that a crafting CPU is waiting for go to that CPU. Returns the stacks moved.
+     */
+    @LuaFunction(mainThread = true)
+    public final List<Map<String, Object>> importToNetwork(IComputerAccess computer, String source, Optional<Integer> slot) throws LuaException {
+        var storage = Inventories.getStorage(computer, source);
+        int index = -1;
+        if (slot.isPresent()) {
+            if (storage.items() == null) throw new LuaException("'" + source + "' has no slots");
+            index = Inventories.slot(storage.items(), slot.get(), "Slot");
+        }
+        return logic.getVirtualProvider().importToNetwork(storage.items(), index, storage.fluids());
+    }
 }
