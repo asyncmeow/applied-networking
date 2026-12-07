@@ -1,3 +1,5 @@
 {
-  "item.appliednetworking.wired_p2p_tunnel": "Wired Network P2P Tunnel"
+  "item.appliednetworking.wired_p2p_tunnel": "Wired Network P2P Tunnel",
+  "block.appliednetworking.pattern_bridge": "ME Pattern Bridge",
+  "item.appliednetworking.cable_pattern_bridge": "ME Pattern Bridge"
 }
