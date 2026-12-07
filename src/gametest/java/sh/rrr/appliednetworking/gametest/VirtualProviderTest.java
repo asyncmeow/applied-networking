@@ -156,13 +156,18 @@ public final class VirtualProviderTest {
             .thenWaitUntil(() -> helper.assertTrue(bridge.getBridgeLogic().isConnected(), "Bridge not connected"))
             .thenExecute(() -> {
                 bridge.getPeripheral().attach(computer);
+                // The same computer seeing the bridge under a second name (through a modem, say): one event only.
+                var sameComputer = new FakeComputer("remote_bridge_0");
+                bridge.getPeripheral().attach(sameComputer);
                 addPattern(provider);
                 helper.assertTrue(provider.getAvailablePatterns().size() == 1, "Pattern not picked up");
 
                 helper.assertTrue(push(provider, 2), "First push refused");
-                helper.assertTrue(computer.events.size() == 1, "Expected one event, got " + computer.events.size());
-                var event = computer.events.getFirst();
-                helper.assertTrue(VirtualProvider.EVENT.equals(event[0]) && "top".equals(event[1]) && Long.valueOf(1).equals(event[2]), "Bad event " + List.of(event));
+                helper.assertTrue(computer.events.size() + sameComputer.events.size() == 1,
+                    "Expected one event in total, got " + (computer.events.size() + sameComputer.events.size()));
+                var event = (computer.events.isEmpty() ? sameComputer : computer).events.getFirst();
+                bridge.getPeripheral().detach(sameComputer);
+                helper.assertTrue(VirtualProvider.EVENT.equals(event[0]) && ("top".equals(event[1]) || "remote_bridge_0".equals(event[1])) && Long.valueOf(1).equals(event[2]), "Bad event " + List.of(event));
                 var job = (Map<?, ?>) event[3];
                 var inputs = (List<?>) job.get("inputs");
                 var input = (Map<?, ?>) inputs.getFirst();
@@ -192,6 +197,13 @@ public final class VirtualProviderTest {
                 helper.assertTrue(((Map<?, ?>) loadedInputs.getFirst()).get("count").equals(2L), "Job inputs not loaded: " + loadedInputs);
                 helper.assertTrue(PatternDetailsHelper.isEncodedPattern(copyProvider.getPatternInventory().getStackInSlot(0)), "Pattern not loaded");
                 helper.assertTrue(copyProvider.describeJob(1).get("pattern") != null, "Loaded job cannot decode its pattern");
+                helper.assertTrue(copyProvider.getAvailablePatterns().size() == 1, "Loaded patterns not offered to AE2");
+
+                // Loading data without patterns into a live bridge clears the old ones.
+                var empty = new PatternBridgeBlockEntity(copy.getBlockPos(), copy.getBlockState()).saveWithoutMetadata(helper.getLevel().registryAccess());
+                copy.loadCustomOnly(empty, helper.getLevel().registryAccess());
+                helper.assertTrue(copyProvider.getPatternInventory().isEmpty(), "Stale patterns after loading");
+                helper.assertTrue(copyProvider.getAvailablePatterns().isEmpty(), "Stale patterns offered to AE2");
             })
             .thenSucceed();
     }
@@ -336,9 +348,15 @@ public final class VirtualProviderTest {
     private static final class FakeComputer implements IComputerAccess {
         final List<Object[]> events = new ArrayList<>();
         private final String name;
+        private final int id;
 
         FakeComputer(String name) {
+            this(name, 0);
+        }
+
+        FakeComputer(String name, int id) {
             this.name = name;
+            this.id = id;
         }
 
         @Override
@@ -370,7 +388,7 @@ public final class VirtualProviderTest {
 
         @Override
         public int getID() {
-            return 0;
+            return id;
         }
 
         @Override

@@ -16,6 +16,7 @@ import appeng.api.storage.StorageHelper;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
 import dan200.computercraft.api.lua.LuaException;
+import dan200.computercraft.api.peripheral.NotAttachedException;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -30,9 +31,11 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Makes the pattern bridge a pattern provider that computers serve.
@@ -118,11 +121,32 @@ public class VirtualProvider implements ICraftingProvider, InternalInventoryHost
         jobs.put(job.id, job);
         logic.getHost().saveChanges();
 
-        var description = describe(job);
-        for (var computer : logic.getPeripheral().getComputers()) {
-            computer.queueEvent(EVENT, computer.getAttachmentName(), job.id, description);
-        }
+        notifyComputers(job);
         return true;
+    }
+
+    /**
+     * Queue the job's event once on each computer. A computer that sees the bridge under several names (directly and
+     * through a modem, say) gets it once. Nothing here may throw: the job is already stored, and this runs inside
+     * AE2's crafting CPU tick.
+     */
+    private void notifyComputers(Job job) {
+        Map<String, Object> description;
+        try {
+            description = describe(job);
+        } catch (RuntimeException e) {
+            LOG.error("Could not describe pattern bridge job {}", job.id, e);
+            return;
+        }
+        Set<Integer> notified = new HashSet<>();
+        for (var computer : logic.getPeripheral().getComputers()) {
+            try {
+                if (!notified.add(computer.getID())) continue;
+                computer.queueEvent(EVENT, computer.getAttachmentName(), job.id, description);
+            } catch (NotAttachedException e) {
+                // The computer detached while we were going through the list; it will see the job in getJobs().
+            }
+        }
     }
 
     // ---- Patterns ----
@@ -315,7 +339,9 @@ public class VirtualProvider implements ICraftingProvider, InternalInventoryHost
                     // Should not happen after the simulation; put the rest back rather than lose it.
                     var rest = extracted.copyWithCount((int) (extracted.getCount() - inserted));
                     rest = items.insertItem(i, rest, false);
-                    if (!rest.isEmpty()) ItemHandlerHelper.insertItemStacked(items, rest, false);
+                    if (!rest.isEmpty()) rest = ItemHandlerHelper.insertItemStacked(items, rest, false);
+                    var level = logic.getHost().getHostLevel();
+                    if (!rest.isEmpty() && level != null) Inventories.dropAt(level, logic.getHost().getHostPos(), rest);
                 }
                 if (inserted > 0) moved.merge(key, inserted, Long::sum);
             }
@@ -372,6 +398,8 @@ public class VirtualProvider implements ICraftingProvider, InternalInventoryHost
     }
 
     public void readFromNBT(CompoundTag tag, HolderLookup.Provider registries) {
+        // AE2 only writes the inventory when it has something in it, and only reads the slots it finds.
+        for (int i = 0; i < patternInventory.size(); i++) patternInventory.setItemDirect(i, ItemStack.EMPTY);
         patternInventory.readFromNBT(tag, "patterns", registries);
         priority = tag.getInt("priority");
         maxJobs = tag.contains("maxJobs") ? Math.max(1, tag.getInt("maxJobs")) : DEFAULT_MAX_JOBS;
@@ -392,6 +420,8 @@ public class VirtualProvider implements ICraftingProvider, InternalInventoryHost
             jobs.put(id, new Job(id, definition, null, inputs, jobTag.getLong("requestedAt")));
             nextJobId = Math.max(nextJobId, id + 1);
         }
+        // Loading into a bridge that is already in a world (not the usual case): refresh what AE2 sees.
+        if (logic.getHost().getHostLevel() != null && !isClientSide()) updatePatterns();
     }
 
     /** Patterns and buffered item inputs drop when the bridge is broken. Buffered fluids are lost. */
