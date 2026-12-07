@@ -25,6 +25,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import sh.rrr.appliednetworking.AppliedNetworking;
 import sh.rrr.appliednetworking.ModBlocks;
 import sh.rrr.appliednetworking.ModItems;
+import sh.rrr.appliednetworking.block.PatternBridgeBlockEntity;
 import sh.rrr.appliednetworking.part.PatternBridgePart;
 
 @GameTestHolder(AppliedNetworking.MOD_ID)
@@ -119,6 +120,26 @@ public final class PatternBridgeTest {
             }
         }
         helper.succeed();
+    }
+
+    /**
+     * AE2 cables placed next to an existing bridge block connect to it. This needs the bridge's in-world grid node
+     * host capability: without it, only the bridge's own scan (when it is placed) finds neighbours.
+     */
+    @GameTest(template = "empty_5x3x3", timeoutTicks = 200)
+    public static void connectsToCablePlacedLater(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = helper.makeMockPlayer(GameType.CREATIVE);
+        helper.setBlock(new BlockPos(1, 1, 1), ModBlocks.PATTERN_BRIDGE.get());
+        PatternBridgeBlockEntity bridge = helper.getBlockEntity(new BlockPos(1, 1, 1));
+        helper.startSequence()
+            .thenIdle(5)
+            .thenExecute(() -> {
+                PartHelper.setPart(level, helper.absolutePos(new BlockPos(2, 1, 1)), null, player, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+                helper.setBlock(new BlockPos(3, 1, 1), AEBlocks.CREATIVE_ENERGY_CELL.block());
+            })
+            .thenWaitUntil(() -> helper.assertTrue(bridge.getBridgeLogic().isConnected(), "Bridge did not join the cable's network"))
+            .thenSucceed();
     }
 
     /** The recipes and loot table load. */

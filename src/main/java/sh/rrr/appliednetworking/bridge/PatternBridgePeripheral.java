@@ -99,7 +99,7 @@ public class PatternBridgePeripheral implements IPeripheral {
 
     private MethodResult finishEncoding(IComputerAccess computer, Map<?, ?> args, ItemStack encoded) throws LuaException {
         var description = PatternDescriber.describe(encoded, level());
-        int slot = PatternEncoder.writeToBlank(computer, args, encoded);
+        int slot = PatternEncoder.writeToBlank(computer, level(), logic.getHost().getHostPos(), args, encoded);
         return MethodResult.of(slot, description);
     }
 
@@ -156,7 +156,7 @@ public class PatternBridgePeripheral implements IPeripheral {
         stack = source.extractItem(sourceSlot, 1, false);
         var rest = patterns.insertItem(target, stack, false);
         if (!rest.isEmpty()) {
-            source.insertItem(sourceSlot, rest, false);
+            putBack(source.insertItem(sourceSlot, rest, false));
             throw new LuaException("Pattern provider '" + providerId + "' refused the pattern");
         }
         return target + 1;
@@ -197,10 +197,15 @@ public class PatternBridgePeripheral implements IPeripheral {
         var extracted = from.extractItem(fromIndex, 1, false);
         var rest = to.insertItem(target, extracted, false);
         if (!rest.isEmpty()) {
-            from.insertItem(fromIndex, rest, false);
+            putBack(from.insertItem(fromIndex, rest, false));
             throw new LuaException("Pattern provider '" + toProviderId + "' refused the pattern");
         }
         return target + 1;
+    }
+
+    /** Drop whatever could not be put back where it came from, rather than lose it. */
+    private void putBack(ItemStack rest) throws LuaException {
+        Inventories.dropAt(level(), logic.getHost().getHostPos(), rest);
     }
 
     private static int providerSlot(InternalInventory patterns, int slot) throws LuaException {

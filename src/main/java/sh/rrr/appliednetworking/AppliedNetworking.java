@@ -1,5 +1,6 @@
 package sh.rrr.appliednetworking;
 
+import appeng.api.AECapabilities;
 import appeng.api.features.P2PTunnelAttunement;
 import appeng.api.ids.AECreativeTabIds;
 import appeng.api.parts.RegisterPartCapabilitiesEvent;
@@ -52,6 +53,8 @@ public final class AppliedNetworking {
     private static void registerCapabilities(RegisterCapabilitiesEvent event) {
         // The pattern bridge block is a peripheral on every side.
         event.registerBlockEntity(PeripheralCapability.get(), ModBlockEntities.PATTERN_BRIDGE.get(), (be, side) -> be.getPeripheral());
+        // AE2 finds neighbouring grid nodes through this capability, and only registers it for its own block entities.
+        event.registerBlockEntity(AECapabilities.IN_WORLD_GRID_NODE_HOST, ModBlockEntities.PATTERN_BRIDGE.get(), (be, context) -> be);
     }
 
     private static void buildCreativeTabs(BuildCreativeModeTabContentsEvent event) {

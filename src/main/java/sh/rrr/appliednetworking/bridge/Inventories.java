@@ -3,7 +3,10 @@ package sh.rrr.appliednetworking.bridge;
 import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.peripheral.IComputerAccess;
 import dan200.computercraft.api.peripheral.IPeripheral;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.Containers;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -45,6 +48,11 @@ public final class Inventories {
         return null;
     }
 
+    /** Last resort for an item that could not be put back where it came from: drop it at the bridge. */
+    public static void dropAt(Level level, BlockPos pos, ItemStack stack) {
+        if (!stack.isEmpty()) Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack);
+    }
+
     /** Check a 1-based slot number and turn it into a 0-based index. */
     public static int slot(IItemHandler handler, int slot, String what) throws LuaException {
         if (slot < 1 || slot > handler.getSlots()) {
@@ -57,7 +65,8 @@ public final class Inventories {
      * Insert a single item (patterns never come in bigger stacks here), into one slot if {@code slot >= 0} or the first slot that takes it otherwise.
      *
      * @return the 0-based slot the whole stack went into, or -1 if it did not fit in a single slot (nothing is
-     * inserted then).
+     * inserted then). Only the real insert counts, so an inventory whose simulation is wrong cannot make a caller
+     * believe an item arrived when it did not.
      */
     public static int insertWhole(IItemHandler handler, ItemStack stack, int slot) {
         if (slot >= 0) {
@@ -67,8 +76,7 @@ public final class Inventories {
         for (int pass = 0; pass < 2; pass++) {
             for (int i = 0; i < handler.getSlots(); i++) {
                 if (handler.getStackInSlot(i).isEmpty() != (pass == 1)) continue;
-                if (handler.insertItem(i, stack, true).isEmpty()) {
-                    handler.insertItem(i, stack, false);
+                if (handler.insertItem(i, stack, true).isEmpty() && handler.insertItem(i, stack, false).isEmpty()) {
                     return i;
                 }
             }

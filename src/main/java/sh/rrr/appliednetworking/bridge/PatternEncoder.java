@@ -7,6 +7,7 @@ import appeng.core.definitions.AEItems;
 import appeng.crafting.pattern.AEProcessingPattern;
 import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.peripheral.IComputerAccess;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
@@ -92,7 +93,7 @@ public final class PatternEncoder {
      *
      * @return the 1-based slot of {@code destination} the encoded pattern went into.
      */
-    public static int writeToBlank(IComputerAccess computer, Map<?, ?> args, ItemStack encoded) throws LuaException {
+    public static int writeToBlank(IComputerAccess computer, Level level, BlockPos pos, Map<?, ?> args, ItemStack encoded) throws LuaException {
         String sourceName = requireString(args, "source");
         Object destinationArg = args.get("destination");
         if (destinationArg != null && !(destinationArg instanceof String)) throw new LuaException("'destination' must be a string");
@@ -119,7 +120,10 @@ public final class PatternEncoder {
         if (inserted < 0) {
             // Put the blank pattern back where it came from.
             var rest = source.insertItem(blankSlot, blank, false);
-            if (!rest.isEmpty()) Inventories.insertWhole(source, rest, -1);
+            if (!rest.isEmpty() && Inventories.insertWhole(source, rest, -1) < 0) {
+                // The source changed under us; don't let the blank pattern vanish.
+                Inventories.dropAt(level, pos, rest);
+            }
             throw new LuaException("No room for the encoded pattern in '" + destinationName + "'");
         }
         return inserted + 1;
