@@ -212,4 +212,6 @@ Push a version tag:
 git tag v1.0.0 && git push origin v1.0.0
 ```
 
+You can also publish a release with a new `v...` tag from GitHub's web UI (Releases, then "Draft a new release", then create the tag on publish); the workflow then attaches the jar to that release.
+
 `.github/workflows/release.yml` builds the mod with that version (the tag without the `v`), runs the game tests, and attaches `appliednetworking-<version>.jar` to a new GitHub release.

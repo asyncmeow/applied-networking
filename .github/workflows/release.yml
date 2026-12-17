@@ -1,6 +1,7 @@
 name: Release
 
-# Push a tag like v1.0.0 to build the mod, run the game tests, and publish the jar to a GitHub release.
+# Push a tag like v1.0.0, or publish a release with a new tag from GitHub's web UI, to build the mod, run the game
+# tests, and attach the jar to the release (created here if it does not exist yet).
 on:
   push:
     tags:
@@ -35,8 +36,13 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          JAR: build/libs/appliednetworking-${{ steps.version.outputs.version }}.jar
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            "build/libs/appliednetworking-${{ steps.version.outputs.version }}.jar" \
-            --title "Applied Networking ${{ steps.version.outputs.version }}" \
-            --generate-notes
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            # Made in the web UI, which also created the tag: just attach the jar.
+            gh release upload "$GITHUB_REF_NAME" "$JAR" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$JAR" \
+              --title "Applied Networking ${{ steps.version.outputs.version }}" \
+              --generate-notes
+          fi
