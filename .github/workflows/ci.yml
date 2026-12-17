@@ -1,0 +1,43 @@
+name: CI
+
+# Build the mod and run the game tests on every pull request and every push to main.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build
+        run: ./gradlew build
+
+      # Fails the job if any game test fails. The pattern bridge tests boot a CC: Tweaked computer and run Lua on it.
+      - name: Run game tests
+        run: ./gradlew runGameTestServer
+
+      - name: Upload game test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gametest-logs
+          path: run/logs/
+          if-no-files-found: ignore
