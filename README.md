@@ -200,6 +200,10 @@ The P2P tunnel test builds two tunnels joined by a creative energy cell and puts
 
 The pattern bridge tests place a real CC computer next to the bridge and run a Lua script on it (`src/gametest/resources/data/appliednetworking/lua/`), which reports back through a file in the computer's folder. `encoding.lua` covers every encode method, `decodePattern`, and the error cases. `providers.lua` lists, inserts, moves, and extracts patterns with a provider block and a provider part; the Java side then checks that AE2's crafting service sees the result. `virtual.lua` makes the bridge a pattern provider, and the Java side asks AE2 for a craft through it: the script serves three jobs (exporting inputs, returning outputs, finishing) and cancels a fourth, and the Java side then checks the network's contents. Java-only tests cover fluids, the job limit, the busy state without a computer, the event, saving and loading, and drops. Other tests check which sides the bridge is a peripheral on, and that the recipes and loot table load.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` builds the mod and runs the game tests on every pull request and every push to `main`. If the game tests fail, the server logs are uploaded as the `gametest-logs` artifact.
+
 ## Releasing
 
 Push a version tag:
