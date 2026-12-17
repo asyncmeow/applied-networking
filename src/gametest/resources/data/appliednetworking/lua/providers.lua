@@ -5,10 +5,12 @@ local bridge = findBridge()
 waitFor(function() return bridge.isConnected() end, "the bridge to connect")
 
 local providers = bridge.getPatternProviders()
-assertEq(2, #providers, "number of providers")
+assertEq(3, #providers, "number of providers (two providers and the bridge itself)")
 local block, part
 for _, provider in ipairs(providers) do
-  if provider.side then part = provider else block = provider end
+  if provider.bridge then
+    assertEq(bridge.getProviderId(), provider.id, "the bridge lists itself")
+  elseif provider.side then part = provider else block = provider end
 end
 assertTrue(block and part, "one block and one part provider")
 assertEq("south", part.side)

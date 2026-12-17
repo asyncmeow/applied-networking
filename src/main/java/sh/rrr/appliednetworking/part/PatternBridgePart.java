@@ -12,8 +12,12 @@ import appeng.parts.PartModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 import sh.rrr.appliednetworking.AppliedNetworking;
 import sh.rrr.appliednetworking.bridge.PatternBridgeHost;
 import sh.rrr.appliednetworking.bridge.PatternBridgeLogic;
@@ -58,6 +62,34 @@ public class PatternBridgePart extends AEBasePart implements PatternBridgeHost {
     @Override
     public void saveChanges() {
         getHost().markForSave();
+    }
+
+    @Override
+    public ItemStack getHostItem() {
+        return new ItemStack(getPartItem());
+    }
+
+    @Override
+    public Component getHostName() {
+        return getPartItem().asItem().getDescription();
+    }
+
+    @Override
+    public void addToWorld() {
+        super.addToWorld();
+        logic.onReady();
+    }
+
+    @Override
+    public void addAdditionalDrops(List<ItemStack> drops, boolean wrenched) {
+        super.addAdditionalDrops(drops, wrenched);
+        logic.addDrops(drops);
+    }
+
+    @Override
+    public void clearContent() {
+        super.clearContent();
+        logic.clearContent();
     }
 
     @Override

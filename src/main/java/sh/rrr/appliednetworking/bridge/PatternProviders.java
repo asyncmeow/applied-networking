@@ -53,8 +53,11 @@ public final class PatternProviders {
             }
             result.put("patterns", patterns);
             result.put("active", active);
+            result.put("bridge", container instanceof PatternBridgeHost);
             if (container instanceof PatternProviderLogicHost host) {
                 result.put("priority", host.getLogic().getPriority());
+            } else if (container instanceof PatternBridgeHost bridge) {
+                result.put("priority", bridge.getBridgeLogic().getVirtualProvider().getPriority());
             }
             return result;
         }
